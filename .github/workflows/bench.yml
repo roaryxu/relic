@@ -1,0 +1,32 @@
+name: Cost of the new checks
+
+on:
+  push:
+    branches:
+      - evidence-bench
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - name: Build the old and the new version
+        run: |
+          sudo apt-get install -y libgmp-dev
+          git worktree add ../old HEAD~2
+          git worktree add ../new HEAD~1
+          for v in old new; do
+            mkdir ../$v/build
+            (cd ../$v/build && cmake -DSEED=NONE -DTESTS=0 -DBENCH=20 .. && ../preset/x64-pbc-bls12-381.sh .. && make -j4 bench_cp_pc bench_cp_ec) > build-$v.txt 2>&1 || { tail -30 build-$v.txt; exit 1; }
+          done
+      - name: Measure, three times in turn
+        run: |
+          for i in 1 2 3; do
+            for v in old new; do
+              for b in bench_cp_pc bench_cp_ec; do
+                ../$v/build/bin/$b | grep -a -E 'BENCH: cp_(bbs|zss|vbnn|pss|psb|mpss|mpsb|mklhs|cmlhs)_(ver|onv)' | sed "s/^/$v $i /"
+              done
+            done
+          done
